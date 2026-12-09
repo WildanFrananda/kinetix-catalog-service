@@ -49,6 +49,12 @@ ADMIN_ACTIONS_TOTAL = Counter(
     ["action", "outcome"],
 )
 
+INSIGHT_SHADOW_SCORES_TOTAL = Counter(
+    "kinetix_catalog_insight_shadow_scores_total",
+    "Non-blocking shadow scoring calls sent to kinetix-insight-service, by model and outcome.",
+    ["model", "outcome"],
+)
+
 BUILD_INFO = Gauge(
     BUILD_INFO_NAME,
     "Always 1. The labels say which service and which build answered the scrape.",

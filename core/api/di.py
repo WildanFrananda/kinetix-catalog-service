@@ -20,14 +20,20 @@ from typing import Optional
 
 from core.application.services import ProductService
 from core.application.services.category_service import CategoryService
-from core.domain.repositories import BinStockServicePort, IdentityServicePort
+from core.domain.repositories import (
+    BinStockServicePort,
+    IdentityServicePort,
+    ProductInsightPort,
+)
 from core.infrastructure.grpc.bin_stock_client import BinStockGrpcClient
 from core.infrastructure.grpc.identity_client import IdentityGrpcClient
+from core.infrastructure.grpc.insight_client import InsightGrpcClient
 from core.infrastructure.repositories import DjangoProductRepository
 
 _lock = threading.Lock()
 _bin_stock_client: Optional[BinStockServicePort] = None
 _identity_client: Optional[IdentityServicePort] = None
+_insight_client: Optional[ProductInsightPort] = None
 
 
 def get_bin_stock_client() -> BinStockServicePort:
@@ -48,12 +54,22 @@ def get_identity_client() -> IdentityServicePort:
     return _identity_client
 
 
+def get_insight_client() -> ProductInsightPort:
+    global _insight_client
+    if _insight_client is None:
+        with _lock:
+            if _insight_client is None:
+                _insight_client = InsightGrpcClient()
+    return _insight_client
+
+
 def get_product_service() -> ProductService:
     # The repository is cheap and stateless; only the network clients are shared.
     return ProductService(
         product_repo=DjangoProductRepository(),
         bin_stock_port=get_bin_stock_client(),
         identity_port=get_identity_client(),
+        insight_port=get_insight_client(),
     )
 
 

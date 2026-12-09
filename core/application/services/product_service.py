@@ -1,10 +1,22 @@
 from dataclasses import replace
 from typing import List, Dict, Mapping, Optional, TypeVar
 import logging
-from core.domain.repositories import ProductRepository, BinStockServicePort
-from core.domain.repositories.identity_service_port import IdentityServicePort
+from core.domain.repositories import (
+    BinStockServicePort,
+    IdentityServicePort,
+    ProductInsightPort,
+    ProductRepository,
+)
 from core.application.services.product_field_parser import ProductFieldParser
-from core.domain.entities import Product, Category, StockInfo, StockStatus
+from core.domain.entities import (
+    Category,
+    CategorySuggestionResult,
+    Product,
+    ProductMetadataSuggestion,
+    ShippingWeightSuggestion,
+    StockInfo,
+    StockStatus,
+)
 from core.domain.errors import InvalidInputError, MerchantMayNotSellError, ProductNotOwnedError
 from core.application.dto import (
     MerchantProductListResultDTO,
@@ -25,10 +37,12 @@ class ProductService:
         product_repo: ProductRepository,
         bin_stock_port: BinStockServicePort,
         identity_port: IdentityServicePort,
+        insight_port: Optional[ProductInsightPort] = None,
     ) -> None:
         self._product_repo = product_repo
         self._bin_stock_port = bin_stock_port
         self._identity_port = identity_port
+        self._insight_port = insight_port
 
     def list_products(self, filter_dto: ProductFilterDTO) -> ProductListResultDTO:
         page_number = max(filter_dto.page, 1)
@@ -174,7 +188,48 @@ class ProductService:
         )
         seller = self._selling_merchant(merchant_principal_id)
 
-        return self._product_repo.save(replace(draft, merchant_principal_id=seller))
+        saved = self._product_repo.save(replace(draft, merchant_principal_id=seller))
+        if self._insight_port is not None:
+            try:
+                self._insight_port.observe_created_product(saved)
+            except Exception as exc:
+                logger.warning("insight shadow observation failed for %s: %s", saved.sku, exc)
+
+        return saved
+
+    def suggest_product_metadata(
+        self,
+        title: str,
+        description: str = "",
+        category_slug: str = "",
+        length_mm: int = 0,
+        width_mm: int = 0,
+        height_mm: int = 0,
+        top_k: int = 3,
+    ) -> ProductMetadataSuggestion:
+        if self._insight_port is None:
+            return ProductMetadataSuggestion(
+                weight=ShippingWeightSuggestion.unscored("disabled"),
+                category=CategorySuggestionResult.unscored("disabled"),
+            )
+
+        weight = self._insight_port.estimate_shipping_weight(
+            title=title,
+            description=description,
+            category_slug=category_slug,
+            length_mm=length_mm,
+            width_mm=width_mm,
+            height_mm=height_mm,
+        )
+        category = self._insight_port.suggest_category(
+            title=title,
+            description=description,
+            length_mm=length_mm,
+            width_mm=width_mm,
+            height_mm=height_mm,
+            top_k=top_k,
+        )
+        return ProductMetadataSuggestion(weight=weight, category=category)
 
     def update_product(self, product_id: int, merchant_principal_id: str, data: Mapping[str, object]) -> Optional[Product]:
         changes = ProductFieldParser.changes(data)
