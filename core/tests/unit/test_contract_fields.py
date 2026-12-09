@@ -4,6 +4,7 @@ from catalog.v1 import catalog_pb2
 from fulfillment.v1 import fulfillment_pb2
 from google.protobuf.message import Message
 from identity.v1 import identity_pb2
+from insight.v1 import insight_pb2
 
 from core.infrastructure.grpc.bin_stock_client import BinStockGrpcClient
 
@@ -93,5 +94,35 @@ class TestCatalogContractThisServiceServes:
     def test_the_service_still_offers_what_the_servicer_implements(self) -> None:
         service = catalog_pb2.DESCRIPTOR.services_by_name["CatalogService"]
         assert {"ChangedSince", "GetProduct", "CountProducts"} <= {
+            method.name for method in service.methods
+        }
+
+
+class TestInsightContractCatalogCalls:
+    def test_shipping_weight_messages(self) -> None:
+        assert {"title", "description", "category_slug", "length_mm", "width_mm", "height_mm"} <= _fields(
+            insight_pb2.EstimateShippingWeightRequest
+        )
+        assert {"outcome", "unscored_reason", "model_id", "model_version", "estimate", "confidence"} <= _fields(
+            insight_pb2.EstimateShippingWeightResponse
+        )
+        assert {"lower_grams", "median_grams", "upper_grams"} <= _fields(
+            insight_pb2.ShippingWeightEstimate
+        )
+
+    def test_category_suggestion_messages(self) -> None:
+        assert {"title", "description", "length_mm", "width_mm", "height_mm", "top_k"} <= _fields(
+            insight_pb2.SuggestCategoryRequest
+        )
+        assert {"outcome", "unscored_reason", "model_id", "model_version", "suggestions"} <= _fields(
+            insight_pb2.SuggestCategoryResponse
+        )
+        assert {"category_slug", "category_name", "probability"} <= _fields(
+            insight_pb2.CategoryCandidate
+        )
+
+    def test_insight_service_declares_product_rpcs(self) -> None:
+        service = insight_pb2.DESCRIPTOR.services_by_name["InsightService"]
+        assert {"EstimateShippingWeight", "SuggestCategory"} <= {
             method.name for method in service.methods
         }
