@@ -60,6 +60,12 @@ jobs:
         options: >-
           --health-cmd="pg_isready -U ci"
           --health-interval=10s --health-timeout=5s --health-retries=5
+      valkey-cache:
+        image: valkey/valkey:8.1-alpine@sha256:2602ace2be6569bc2bbb06f873776516ab9089821525be34f4305c67eb9db02a
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd="valkey-cli ping"
+          --health-interval=5s --health-timeout=3s --health-retries=5
 
     env:
       SECRET_KEY: test-run-only-not-a-deployed-key-0000000
@@ -72,6 +78,11 @@ jobs:
       ALLOWED_HOSTS: localhost
       DEBUG: "False"
       LOG_LEVEL: INFO
+      REDIS_CACHE_HOST: localhost
+      REDIS_CACHE_PORT: "6379"
+      REDIS_CACHE_USER: catalog
+      REDIS_CACHE_PASSWORD: ci-ephemeral-catalog-cache-password
+      STOCK_CACHE_TTL_SECONDS: "10"
 
     steps:
       - uses: actions/checkout@v7
@@ -91,6 +102,10 @@ jobs:
       # tests already use, so nothing constructs a channel. Both platforms run the same suite with the
       # same variables, and the unknown-stock path is asserted directly instead of by pointing a real
       # client at a dead port.
+
+      - name: Provision scoped Valkey ACL for catalog cache tests
+        run: |
+          python -c "import os, redis; r = redis.Redis(host=os.environ['REDIS_CACHE_HOST'], port=int(os.environ['REDIS_CACHE_PORT']), protocol=2, lib_name=None, lib_version=None); r.config_set('maxmemory-policy', 'allkeys-lru'); r.execute_command('ACL', 'SETUSER', os.environ['REDIS_CACHE_USER'], 'on', '>' + os.environ['REDIS_CACHE_PASSWORD'], '~catalog:*', '-@all', '+auth', '+ping', '+get', '+mget', '+set', '+del', '+expire', '+pexpire')"
 
       - name: Migrate an empty database
         run: python manage.py migrate --noinput

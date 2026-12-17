@@ -42,5 +42,5 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=3 \
 # compose file's; gunicorn.conf.py in /app supplies graceful_timeout, the JSON log config and the
 # shared metrics directory whichever way this image is started.
 CMD ["gunicorn", "config.wsgi:application", \
-     "--bind=0.0.0.0:8000", "--workers=3", "--timeout=30", \
-     "--access-logfile=-", "--error-logfile=-"]
+     "--bind=0.0.0.0:8000", "--workers=2", "--threads=4", "--worker-class=gthread", \
+     "--timeout=30", "--access-logfile=-", "--error-logfile=-"]

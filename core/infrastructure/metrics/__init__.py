@@ -7,6 +7,7 @@ from core.infrastructure.metrics.contract_metrics import (
     INSIGHT_SHADOW_SCORES_TOTAL,
     SERVICE_NAME,
     SERVICE_VERSION,
+    STOCK_CACHE_OPERATIONS_TOTAL,
 )
 from core.infrastructure.metrics.declare_grpc_client_calls import declare_grpc_client_calls
 from core.infrastructure.metrics.grpc_client_metrics_interceptor import (
@@ -29,6 +30,7 @@ __all__ = [
     "OTHER_METHOD",
     "SERVICE_NAME",
     "SERVICE_VERSION",
+    "STOCK_CACHE_OPERATIONS_TOTAL",
     "UNMATCHED_ROUTE",
     "GrpcClientMetricsInterceptor",
     "HttpMetricsMiddleware",

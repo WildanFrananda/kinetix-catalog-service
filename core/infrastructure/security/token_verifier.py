@@ -1,4 +1,5 @@
 import os
+import threading
 from typing import Optional
 
 import jwt
@@ -11,6 +12,7 @@ from core.infrastructure.security.signing_key_set import SigningKeySet
 
 class TokenVerifier:
     _instance: Optional["TokenVerifier"] = None
+    _lock: threading.Lock = threading.Lock()
 
     def __init__(self) -> None:
         self._issuer: str = self._required("JWT_ISSUER")
@@ -29,7 +31,9 @@ class TokenVerifier:
     @classmethod
     def shared(cls) -> "TokenVerifier":
         if cls._instance is None:
-            cls._instance = cls()
+            with cls._lock:
+                if cls._instance is None:
+                    cls._instance = cls()
         return cls._instance
 
     def verify_access(self, token: str) -> AccessClaims:

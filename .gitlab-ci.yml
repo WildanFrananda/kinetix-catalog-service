@@ -71,6 +71,8 @@ pytest:
   services:
     - name: postgres:16-alpine
       alias: postgres
+    - name: valkey/valkey:8.1-alpine@sha256:2602ace2be6569bc2bbb06f873776516ab9089821525be34f4305c67eb9db02a
+      alias: valkey-cache
   variables:
     POSTGRES_USER: ci
     POSTGRES_PASSWORD: ci-ephemeral-not-a-deployed-credential
@@ -86,7 +88,13 @@ pytest:
     ALLOWED_HOSTS: localhost
     DEBUG: "False"
     LOG_LEVEL: INFO
+    REDIS_CACHE_HOST: valkey-cache
+    REDIS_CACHE_PORT: "6379"
+    REDIS_CACHE_USER: catalog
+    REDIS_CACHE_PASSWORD: ci-ephemeral-catalog-cache-password
+    STOCK_CACHE_TTL_SECONDS: "10"
   script:
+    - python -c "import os, redis; r = redis.Redis(host=os.environ['REDIS_CACHE_HOST'], port=int(os.environ['REDIS_CACHE_PORT']), protocol=2, lib_name=None, lib_version=None); r.config_set('maxmemory-policy', 'allkeys-lru'); r.execute_command('ACL', 'SETUSER', os.environ['REDIS_CACHE_USER'], 'on', '>' + os.environ['REDIS_CACHE_PASSWORD'], '~catalog:*', '-@all', '+auth', '+ping', '+get', '+mget', '+set', '+del', '+expire', '+pexpire')"
     - python manage.py migrate --noinput
     # `--check` fails when the models have drifted ahead of the migrations, which is exactly
     # how products.merchant_id and products.is_active came to exist in the model and not in the
