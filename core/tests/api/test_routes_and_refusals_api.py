@@ -254,6 +254,20 @@ class TestTheHttpServerNeedsItsTokenSettings:
 
         assert TokenVerifier._instance is not None
 
+    def test_it_does_not_start_when_redis_cache_host_is_set_without_password(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(TokenVerifier, "_instance", None)
+        monkeypatch.setenv("REDIS_CACHE_HOST", "kinetix-redis-cache")
+        monkeypatch.setenv("REDIS_CACHE_PORT", "6379")
+        monkeypatch.setenv("REDIS_CACHE_USER", "catalog")
+        monkeypatch.setenv("REDIS_CACHE_PASSWORD", "")
+        monkeypatch.setenv("STOCK_CACHE_TTL_SECONDS", "10")
+        monkeypatch.delitem(sys.modules, "config.wsgi", raising=False)
+
+        with pytest.raises(RuntimeError, match="REDIS_CACHE_PASSWORD"):
+            importlib.import_module("config.wsgi")
+
 
 @pytest.mark.django_db
 class TestOneShapeForProducts:

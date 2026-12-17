@@ -198,3 +198,18 @@ multiprocess directory when they are created, so gunicorn died on its first line
 `core.infrastructure.observability.admin_action_audit` directly and the package exports nothing that touches
 `prometheus_client`. `test_gunicorn_log_config_unit.py` applies the logging configuration in a fresh interpreter while the
 directory does not exist yet, and checks that importing the formatter loads no metrics library.
+
+## Stock read cache owns `catalog:stock:*` on `kinetix-redis-cache` (D7)
+
+`RedisCachedBinStockClient` wraps `BinStockGrpcClient` at the `BinStockServicePort` boundary when
+`REDIS_CACHE_HOST` is set. Per `kinetix-infrastructure/docs/MIDDLEWARE-ADOPTION.md` (R3 & D7), it
+connects exclusively to the dedicated `kinetix-redis-cache` Valkey instance (`allkeys-lru`, no AOF)
+and never touches the shared `noeviction` cart instance.
+
+- **Key ownership:** `catalog:stock:{url_encoded_merchant_principal_id}:{url_encoded_sku}`.
+- **ACL scope:** user `catalog`, restricted to `~catalog:*` and `-@all +auth +ping +get +mget +set +del +expire +pexpire`.
+- **Fail-fast config, fail-open runtime:** when `REDIS_CACHE_HOST` is non-empty, `REDIS_CACHE_PORT`,
+  `REDIS_CACHE_USER`, `REDIS_CACHE_PASSWORD`, and `STOCK_CACHE_TTL_SECONDS` are validated at WSGI
+  import time with no defaults. At request time, cache errors log a warning, increment
+  `kinetix_catalog_stock_cache_operations_total{outcome="error"}`, and fall back directly to
+  warehouse gRPC. `StockInfo.unknown` is never cached so warehouse recovery is immediate.

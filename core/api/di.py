@@ -25,6 +25,7 @@ from core.domain.repositories import (
     IdentityServicePort,
     ProductInsightPort,
 )
+from core.infrastructure.cache import RedisCachedBinStockClient, StockCacheConfig
 from core.infrastructure.grpc.bin_stock_client import BinStockGrpcClient
 from core.infrastructure.grpc.identity_client import IdentityGrpcClient
 from core.infrastructure.grpc.insight_client import InsightGrpcClient
@@ -41,7 +42,14 @@ def get_bin_stock_client() -> BinStockServicePort:
     if _bin_stock_client is None:
         with _lock:
             if _bin_stock_client is None:
-                _bin_stock_client = BinStockGrpcClient()
+                grpc_client: BinStockServicePort = BinStockGrpcClient()
+                cache_config = StockCacheConfig.from_env()
+                if cache_config is not None:
+                    _bin_stock_client = RedisCachedBinStockClient.from_config(
+                        grpc_client, cache_config
+                    )
+                else:
+                    _bin_stock_client = grpc_client
     return _bin_stock_client
 
 

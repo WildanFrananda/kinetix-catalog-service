@@ -55,6 +55,12 @@ INSIGHT_SHADOW_SCORES_TOTAL = Counter(
     ["model", "outcome"],
 )
 
+STOCK_CACHE_OPERATIONS_TOTAL = Counter(
+    "kinetix_catalog_stock_cache_operations_total",
+    "Valkey stock cache operations by operation and outcome (hit, miss, error).",
+    ["operation", "outcome"],
+)
+
 BUILD_INFO = Gauge(
     BUILD_INFO_NAME,
     "Always 1. The labels say which service and which build answered the scrape.",

@@ -15,6 +15,8 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 
 application = get_wsgi_application()
 
+from core.infrastructure.cache import StockCacheConfig
 from core.infrastructure.security import TokenVerifier
 
 TokenVerifier.shared()
+StockCacheConfig.from_env()
