@@ -1,5 +1,5 @@
 from dataclasses import replace
-from typing import List, Dict, Mapping, Optional, TypeVar
+from typing import Dict, Iterable, List, Mapping, Optional, TypeVar
 import logging
 from core.domain.repositories import (
     BinStockServicePort,
@@ -74,11 +74,14 @@ class ProductService:
                 for sku in skus:
                     stock_map.setdefault(sku, StockInfo.unknown(sku))
 
+        store_names = self._resolve_store_names(skus_by_merchant.keys())
+
         summaries: List[ProductSummaryDTO] = []
         for p in paginated_products:
             stock = stock_map.get(p.sku) or StockInfo.unknown(p.sku)
             quantity = stock.available_quantity
             product_id = p.id or 0
+            merchant_principal_id = _merchant_principal_of(p)
             summaries.append(
                 ProductSummaryDTO(
                     id=product_id,
@@ -89,7 +92,8 @@ class ProductService:
                     price=p.price,
                     currency=p.currency,
                     image_url=p.image_url,
-                    merchant_principal_id=_merchant_principal_of(p),
+                    merchant_principal_id=merchant_principal_id,
+                    merchant_store_name=store_names.get(merchant_principal_id),
                     weight_grams=p.weight_grams,
                     available_stock=quantity,
                     is_in_stock=None if quantity is None else quantity > 0,
@@ -129,11 +133,14 @@ class ProductService:
         if not p:
             return None
 
+        merchant_principal_id = _merchant_principal_of(p)
         try:
-            stock = self._bin_stock_port.get_bin_stock_info(sku, _merchant_principal_of(p))
+            stock = self._bin_stock_port.get_bin_stock_info(sku, merchant_principal_id)
         except Exception as exc:
             logger.warning("bin stock lookup failed for %s; reporting it as unknown: %s", sku, exc)
             stock = StockInfo.unknown(sku)
+
+        store_names = self._resolve_store_names([merchant_principal_id])
 
         warehouse = WarehouseStockDTO(
             sku=p.sku,
@@ -154,10 +161,35 @@ class ProductService:
             price=p.price,
             currency=p.currency,
             image_url=p.image_url,
-            merchant_principal_id=_merchant_principal_of(p),
+            merchant_principal_id=merchant_principal_id,
+            merchant_store_name=store_names.get(merchant_principal_id),
             weight_grams=p.weight_grams,
             warehouse_stock=warehouse
         )
+
+    def _resolve_store_names(
+        self,
+        merchant_principal_ids: Iterable[str],
+    ) -> Dict[str, Optional[str]]:
+        resolved: Dict[str, Optional[str]] = {}
+        for merchant_principal_id in merchant_principal_ids:
+            if not merchant_principal_id or merchant_principal_id in resolved:
+                continue
+            try:
+                info = self._identity_port.get_merchant_info(merchant_principal_id)
+            except Exception as exc:
+                logger.warning(
+                    "merchant info lookup failed for %s; omitting store name: %s",
+                    merchant_principal_id,
+                    exc,
+                )
+                resolved[merchant_principal_id] = None
+                continue
+
+            raw_name = info.get("store_name") if info else None
+            store_name = raw_name.strip() if isinstance(raw_name, str) else ""
+            resolved[merchant_principal_id] = store_name or None
+        return resolved
 
     def _selling_merchant(self, principal_id: str) -> str:
         info = self._identity_port.get_merchant_info(principal_id)
