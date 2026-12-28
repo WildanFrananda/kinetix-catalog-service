@@ -508,3 +508,51 @@ class TestASellersOwnProducts:
         assert (page.count, page.page, page.page_size) == (2, 2, 1)
         assert [(p.sku, p.is_active) for p in page.results] == [("SHOE-2", False)]
         assert repo.last_merchant_page_request == ("seller-1", 1, 1)
+
+
+class TestMerchantStoreNameEnrichment:
+    def test_list_products_enriches_store_names_once_per_unique_merchant(self) -> None:
+        repo = FakeProductRepository()
+        cat = Category(id=1, name="Apparel", slug="apparel")
+        repo.save(Product(id=None, sku="SKU-1", title="Tee 1", description="", price=Decimal("100.00"), currency="IDR", image_url="", category=cat, merchant_principal_id="shop-a"))
+        repo.save(Product(id=None, sku="SKU-2", title="Tee 2", description="", price=Decimal("120.00"), currency="IDR", image_url="", category=cat, merchant_principal_id="shop-a"))
+        repo.save(Product(id=None, sku="SKU-3", title="Tee 3", description="", price=Decimal("150.00"), currency="IDR", image_url="", category=cat, merchant_principal_id="shop-b"))
+        identity = FakeIdentityServicePort(
+            store_names_by_principal={"shop-a": "Alpha Mart", "shop-b": "Beta Goods"}
+        )
+
+        service = ProductService(product_repo=repo, bin_stock_port=FakeBinStockServicePort(), identity_port=identity)
+        res = service.list_products(ProductFilterDTO(page=1, page_size=10))
+
+        by_sku = {item.sku: item.merchant_store_name for item in res.results}
+        assert by_sku == {"SKU-1": "Alpha Mart", "SKU-2": "Alpha Mart", "SKU-3": "Beta Goods"}
+        assert sorted(identity.principals_asked) == ["shop-a", "shop-b"]
+
+    def test_get_product_detail_enriches_store_name(self) -> None:
+        repo = FakeProductRepository()
+        cat = Category(id=1, name="Apparel", slug="apparel")
+        repo.save(Product(id=None, sku="SKU-1", title="Tee 1", description="", price=Decimal("100.00"), currency="IDR", image_url="", category=cat, merchant_principal_id="shop-a"))
+        identity = FakeIdentityServicePort(store_names_by_principal={"shop-a": "Alpha Mart"})
+
+        service = ProductService(product_repo=repo, bin_stock_port=FakeBinStockServicePort(), identity_port=identity)
+        detail = service.get_product_detail("SKU-1")
+
+        assert detail is not None
+        assert detail.merchant_store_name == "Alpha Mart"
+
+    def test_unreachable_identity_leaves_store_name_none_without_failing_reads(self) -> None:
+        repo = FakeProductRepository()
+        cat = Category(id=1, name="Apparel", slug="apparel")
+        repo.save(Product(id=None, sku="SKU-1", title="Tee 1", description="", price=Decimal("100.00"), currency="IDR", image_url="", category=cat, merchant_principal_id="shop-a"))
+
+        service = ProductService(
+            product_repo=repo,
+            bin_stock_port=FakeBinStockServicePort(),
+            identity_port=FakeIdentityServicePort(unavailable=True),
+        )
+        listed = service.list_products(ProductFilterDTO(page=1, page_size=10))
+        detail = service.get_product_detail("SKU-1")
+
+        assert listed.results[0].merchant_store_name is None
+        assert detail is not None
+        assert detail.merchant_store_name is None

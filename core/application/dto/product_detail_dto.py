@@ -15,5 +15,6 @@ class ProductDetailDTO:
     currency: str
     image_url: str
     merchant_principal_id: str
+    merchant_store_name: Optional[str]
     weight_grams: Optional[int]
     warehouse_stock: WarehouseStockDTO

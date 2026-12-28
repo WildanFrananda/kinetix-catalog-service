@@ -11,6 +11,7 @@ class ProductSummarySerializer(serializers.Serializer[Dict[str, object]]):
     currency = serializers.CharField()
     image_url = serializers.URLField()
     merchant_principal_id = serializers.CharField()
+    merchant_store_name = serializers.CharField(allow_null=True)
     weight_grams = serializers.IntegerField(allow_null=True)
     available_stock = serializers.IntegerField(allow_null=True)
     is_in_stock = serializers.BooleanField(allow_null=True)
