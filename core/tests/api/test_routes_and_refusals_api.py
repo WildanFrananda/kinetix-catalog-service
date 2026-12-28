@@ -295,7 +295,8 @@ class TestOneShapeForProducts:
         assert updated.status_code == 200
         assert set(updated.json()) == set(created.json())
         assert updated.json()["category_id"] == shelf.id
-        assert set(read.json()) - {"warehouse_stock"} <= set(updated.json())
+        assert set(read.json()) - {"warehouse_stock", "merchant_store_name"} <= set(updated.json())
+        assert read.json()["merchant_store_name"] == "Fake Store"
         assert updated.json()["title"] == read.json()["title"] == "Shoe, renamed"
 
     def test_a_sku_cannot_change_once_the_product_exists(self) -> None:
